@@ -1,0 +1,15 @@
+name = "smech-pkg"
+main = "worker.js"
+compatibility_date = "2026-08-01"
+
+# Binds the R2 bucket to the Worker under the name `PKG_BUCKET`.
+# Create the bucket first with: wrangler r2 bucket create smech-packages
+[[r2_buckets]]
+binding = "PKG_BUCKET"
+bucket_name = "smech-packages"
+
+# Serves the Worker at pkg.smech.xyz once smech.xyz is on this Cloudflare
+# account (zone must already exist / be proxied there).
+[[routes]]
+pattern = "pkg.smech.xyz/*"
+zone_name = "smech.xyz"
