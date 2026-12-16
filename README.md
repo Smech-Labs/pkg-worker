@@ -12,7 +12,10 @@ size, upload date). The index uses one bounded R2 listing and indicates
 when results are incomplete. The root serves flat packages and recognized
 indexes. `/spk/rc4/` serves its own flat packages and indexes;
 `/spk/ssincl/` serves the native stage0 package hierarchy and explicitly
-allowed snapshot metadata. No other bucket prefixes are exposed.
+allowed snapshot metadata. The browser index links to both folders and
+supports navigation through the stage0 package tree. Legacy flat URLs
+fall back to `/spk/rc4/` when the object has moved. No other bucket
+prefixes are exposed.
 Package leaf names cannot contain slashes, backslashes, ASCII control
 characters, or `..`; other characters work in URL-encoded links.
 Downloads are served as attachments rather than using upload-supplied

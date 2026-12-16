@@ -12,9 +12,13 @@ async function request(path, method = 'GET', truncated = false) {
   const metadata = { size: 3, httpEtag: '"abc"' };
   const response = await worker.fetch(new Request(`https://pkg.smech.xyz${path}`, { method }), {
     PKG_BUCKET: {
-      async list() {
+      async list({ prefix = '' } = {}) {
         calls.push(['list']);
-        return { objects: [...packages, 'inventory.json'].map(key => ({ key, size: 3, uploaded })), truncated };
+        const keys = [...packages, 'inventory.json', ...channelObjects, ...packages.map(key => `spk/rc4/${key}`)]
+          .filter(key => key.startsWith(prefix));
+        const objects = keys.filter(key => !key.slice(prefix.length).includes('/')).map(key => ({ key, size: 3, uploaded }));
+        const delimitedPrefixes = [...new Set(keys.filter(key => key.slice(prefix.length).includes('/')).map(key => prefix + key.slice(prefix.length).split('/')[0] + '/'))];
+        return { objects, delimitedPrefixes, truncated };
       },
       async get(key) {
         calls.push(['get', key]);
@@ -99,6 +103,26 @@ test('channel routes do not open unrelated bucket paths', async () => {
     assert.equal(response.status, 404, path);
     assert.deepEqual(calls, []);
   }
+});
+
+test('the browser index exposes channel folders and nested stage0 folders', async () => {
+  for (const [url, links] of [
+    ['/', ['/spk/']], ['/spk/', ['/spk/rc4/', '/spk/ssincl/']],
+    ['/spk/rc4/', ['/spk/rc4/coreutils.spkg']],
+    ['/spk/ssincl/', ['/spk/ssincl/pkgs/', '/spk/ssincl/index.txt']],
+    ['/spk/ssincl/pkgs/', ['/spk/ssincl/pkgs/xz/']],
+  ]) {
+    const { response } = await request(url);
+    assert.equal(response.status, 200, url);
+    const html = await response.text();
+    for (const link of links) assert.ok(html.includes(`href="${link}"`), link);
+  }
+});
+
+test('the old flat download finds the relocated object', async () => {
+  const { response, calls } = await request('/coreutils.spkg');
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [['get', 'coreutils.spkg'], ['get', 'spk/rc4/coreutils.spkg']]);
 });
 
 test('irrelevant requests do not reach R2', async () => {
