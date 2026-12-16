@@ -13,6 +13,24 @@ function isPackageKey(key) {
     ((key.length > 5 && key.endsWith(".spkg")) || (key.length > 7 && key.endsWith(".tar.xz")));
 }
 
+const indexes = new Set(["index.meta", "index.meta.sig", "index.txt", "index.txt.sig"]);
+const snapshotMetadata = new Set(["index.txt", "index.txt.sig", "boot0.public", "SHA256SUMS", "dag.toml", "stage0.lock", "gate-report.txt", "provenance.txt"]);
+
+function isPublicKey(key) {
+  if (indexes.has(key) || isPackageKey(key)) return true;
+  if (key.startsWith("spk/rc4/")) {
+    const leaf = key.slice("spk/rc4/".length);
+    return indexes.has(leaf) || isPackageKey(leaf);
+  }
+  if (!key.startsWith("spk/ssincl/") || key.includes("..") || /[\x00-\x1f\x7f\\]/.test(key)) return false;
+  const path = key.slice("spk/ssincl/".length);
+  if (snapshotMetadata.has(path) || /^records\/[0-9a-f]{64}\.toml(?:\.sig)?$/.test(path)) return true;
+  const parts = path.split("/");
+  return parts.length === 7 && parts[0] === "pkgs" &&
+    parts.slice(1, 6).every((part) => /^[A-Za-z0-9][A-Za-z0-9+._~-]*$/.test(part)) &&
+    parts[6].endsWith(".spkg") && isPackageKey(parts[6]);
+}
+
 function notFound(head) {
   return new Response(head ? null : "Not found", {
     status: 404,
@@ -68,7 +86,7 @@ export default {
     let key;
     try { key = decodeURIComponent(pathname.slice(1)); }
     catch { return notFound(head); }
-    if (!isPackageKey(key)) return notFound(head);
+    if (!isPublicKey(key)) return notFound(head);
 
     const object = head ? await env.PKG_BUCKET.head(key) : await env.PKG_BUCKET.get(key);
     if (object === null) return notFound(head);

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import worker from './worker.js';
 
 const packages = ['libfoo+extras.spkg', 'coreutils.tar.xz', '工具 docs.spkg'];
+const channelObjects = ['index.meta', 'spk/rc4/index.meta', 'spk/rc4/index.meta.sig',
+  'spk/rc4/coreutils.spkg', 'spk/ssincl/index.txt', 'spk/ssincl/boot0.public',
+  'spk/ssincl/pkgs/xz/main/5.8.5-1/x86_64/x86_64-ssincl-linux-gnu/xz-main-5.8.5-1.x86_64.spkg'];
 const uploaded = new Date('2026-01-01T00:00:00Z');
 async function request(path, method = 'GET', truncated = false) {
   const calls = [];
@@ -15,11 +18,11 @@ async function request(path, method = 'GET', truncated = false) {
       },
       async get(key) {
         calls.push(['get', key]);
-        return packages.includes(key) ? { ...metadata, body: 'pkg', writeHttpMetadata(h) { h.set('content-type', 'text/plain'); } } : null;
+        return [...packages, ...channelObjects].includes(key) ? { ...metadata, body: 'pkg', writeHttpMetadata(h) { h.set('content-type', 'text/plain'); } } : null;
       },
       async head(key) {
         calls.push(['head', key]);
-        return packages.includes(key) ? metadata : null;
+        return [...packages, ...channelObjects].includes(key) ? metadata : null;
       },
     },
   });
@@ -80,6 +83,22 @@ test('a missing package has matching GET and HEAD status and headers', async () 
 test('index discloses a truncated listing', async () => {
   const { response } = await request('/', 'GET', true);
   assert.match(await response.text(), /listing incomplete/);
+});
+
+test('flat indexes and scoped RC4 and SSINCL artifacts resolve exactly', async () => {
+  for (const key of channelObjects) {
+    const { response, calls } = await request('/' + key);
+    assert.equal(response.status, 200, key);
+    assert.deepEqual(calls, [['get', key]]);
+  }
+});
+
+test('channel routes do not open unrelated bucket paths', async () => {
+  for (const path of ['/spk/rc4/notes.txt', '/spk/ssincl/keys/boot0.secret', '/spk/ssincl/pkgs/other.spkg']) {
+    const { response, calls } = await request(path);
+    assert.equal(response.status, 404, path);
+    assert.deepEqual(calls, []);
+  }
 });
 
 test('irrelevant requests do not reach R2', async () => {
