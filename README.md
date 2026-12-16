@@ -7,10 +7,20 @@ Files are served straight out of an R2 bucket (binding `PKG_BUCKET`,
 bucket name `smech-packages`) with a flat `{name}.{ext}` key layout —
 no nested paths, matching what `spk install <name>` requests.
 
-A bare visit to `https://pkg.smech.xyz/` renders a live index of every
-object currently in the bucket (name, size, upload date) instead of a
-bare 404, since this route already has full R2 access and a static
-placeholder would be strictly less useful.
+A visit to `https://pkg.smech.xyz/` renders the **smech-pkg** index (name,
+size, upload date). The index uses one bounded R2 listing and indicates
+when results are incomplete. Only flat `.spkg` and `.tar.xz` package keys
+are listed or served. Keys cannot contain slashes, backslashes, ASCII
+control characters, or `..`; other characters work in URL-encoded links.
+Downloads are served as attachments rather than using upload-supplied
+HTTP headers. Keep private objects in a separate bucket; this Worker is
+a public package endpoint, not an authorization layer.
+
+## Test
+
+```sh
+node --test worker.test.mjs
+```
 
 ## Deploy
 
